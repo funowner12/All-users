@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>YT FunOw - Clean Admin Panel</title>
+
+  <!-- Firebase (compat) -->
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; font-family:Arial, sans-serif; }
+    body {
+      background: linear-gradient(135deg, #1e1b4b 0%, #4c1d95 100%);
+      color: white; min-height: 100vh; padding: 18px 14px;
+    }
+    .container { max-width: 920px; margin: 0 auto; }
+
+    h1 {
+      text-align: center; font-size: 2.6rem; margin: 24px 0;
+      background: linear-gradient(45deg, #8b5cf6, #ec4899);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+
+    .stats {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin: 20px 0;
+    }
+    .stat {
+      background: rgba(255,255,255,0.12); padding: 18px; border-radius: 14px; text-align: center;
+      backdrop-filter: blur(8px);
+    }
+    .stat h2 { font-size: 2.2rem; font-weight: 700; margin-bottom:6px; }
+    .stat p { font-size: 1rem; opacity: 0.9; }
+
+    .add-box {
+      margin: 22px 0; padding: 14px; background: rgba(255,255,255,0.06); border-radius: 14px; display:flex;
+      gap:10px; align-items:center; justify-content:center; flex-wrap:wrap;
+    }
+    input[type="tel"] {
+      padding: 14px 12px; width: 320px; max-width: 86%; border: none; border-radius: 12px;
+      font-size: 18px; text-align: center; background: rgba(255,255,255,0.14); color: white;
+      outline: none;
+    }
+    input::placeholder { color: #d6d6d6; opacity: 0.9; }
+    .btn {
+      padding: 12px 20px; background: #10b981; color: white; border: none; border-radius: 12px;
+      font-size: 18px; cursor:pointer;
+    }
+    .btn:active { transform: translateY(1px); }
+
+    .user-list { display: grid; gap: 12px; margin-top: 16px; }
+
+    .user {
+      background: rgba(255,255,255,0.07); padding: 14px; border-radius: 12px; display:flex;
+      justify-content: space-between; align-items: center; gap:12px; position:relative;
+      border-left: 6px solid #8b5cf6;
+    }
+    .user .left { display:flex; gap:12px; align-items:center; flex:1; min-width:0; }
+    .avatar {
+      width:58px; height:58px; border-radius:12px; background: rgba(255,255,255,0.03);
+      display:flex; align-items:center; justify-content:center; font-weight:700;
+      color:#fff;
+    }
+    .info h3 { font-size:1.05rem; word-break:break-all; margin-bottom:6px; }
+    .info small { color:#d1d5db; display:block; font-size:0.9rem; }
+    .balance { font-size:1.05rem; font-weight:700; color:#10b981; }
+
+    .delete {
+      background: #e74c3c; color:white; border:none; width:52px; height:52px; border-radius:10px;
+      font-size:20px; cursor:pointer;
+    }
+
+    .badge {
+      position:absolute; top:10px; right:12px; padding:6px 10px; border-radius:14px; font-size:12px;
+      background:#6b7280; color:white;
+    }
+
+    /* Small screens tweak */
+    @media (max-width:420px) {
+      h1 { font-size: 2rem; }
+      input[type="tel"] { width: 100%; }
+      .delete { width:48px; height:48px; font-size:18px; }
+      .avatar { width:48px; height:48px; }
+      .stat h2 { font-size:1.6rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <h1>YT FunOw Admin</h1>
+
+    <div class="stats">
+      <div class="stat">
+        <h2 id="oldCount">0</h2>
+        <p>USERS</p>
+      </div>
+      <div class="stat">
+        <h2 id="totalDeposit">₹0</h2>
+        <p>TOTAL DEPOSIT</p>
+      </div>
+    </div>
+
+    <div class="add-box">
+      <input id="mobile" type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="15" placeholder="Enter mobile/ID (3-15 digits)" />
+      <button class="btn" onclick="addOwner()">Add Owner</button>
+    </div>
+
+    <div id="userList" class="user-list"></div>
+  </div>
+
+  <script>
+    // Firebase init (compat)
+    firebase.initializeApp({
+      databaseURL: "https://ytfunown2-default-rtdb.firebaseio.com"
+    });
+    const db = firebase.database();
+    const usersRef = db.ref("dbRef");
+
+    // Listen for data changes and render list
+    usersRef.on("value", (snapshot) => {
+      const data = snapshot.val() || {};
+      const list = document.getElementById("userList");
+      list.innerHTML = "";
+
+      let userCount = 0;
+      let totalDeposit = 0;
+
+      // show newest first (reverse keys)
+      Object.keys(data).reverse().forEach(key => {
+        const u = data[key];
+        if (!u || !u.mobile) return;
+
+        const bal = parseInt(u.balance || 0);
+        totalDeposit += isNaN(bal) ? 0 : bal;
+        userCount++;
+
+        const userDiv = document.createElement("div");
+        userDiv.className = "user";
+
+        // short avatar (first 2 chars)
+        const avatarText = escapeHtml(String(u.mobile)).slice(0,2).toUpperCase();
+
+        userDiv.innerHTML = `
+          <div class="left">
+            <div class="avatar">${avatarText}</div>
+            <div class="info">
+              <h3>${escapeHtml(u.mobile)}</h3>
+              <small>Balance: <span class="balance">₹${escapeHtml(u.balance || "00")}</span></small>
+              <small>${escapeHtml(u.time || "Just Now")}</small>
+            </div>
+          </div>
+          <button class="delete" onclick="deleteUser('${escapeJs(key)}')">X</button>
+          <div class="badge">OLD</div>
+        `;
+
+        list.appendChild(userDiv);
+      });
+
+      document.getElementById("oldCount").textContent = userCount;
+      document.getElementById("totalDeposit").textContent = "₹" + totalDeposit.toLocaleString();
+    });
+
+    // Add Owner with custom length rule: min 3, max 15
+    function addOwner() {
+      const mobileEl = document.getElementById("mobile");
+      const mobile = mobileEl.value.trim();
+
+      const minLen = 3;
+      const maxLen = 15;
+
+      const regex = new RegExp(`^[0-9]{${minLen},${maxLen}}$`);
+
+      if (!regex.test(mobile)) {
+        alert("Number " + minLen + " se " + maxLen + " digits ke beech hona chahiye!");
+        return;
+      }
+
+      const newUser = {
+        mobile: mobile,
+        brand: "owner",
+        balance: "00",
+        time: new Date().toLocaleString('en-IN')
+      };
+
+      db.ref("dbRef/" + mobile).set(newUser)
+        .then(() => {
+          alert("Owner Added!");
+          mobileEl.value = "";
+          mobileEl.blur();
+        })
+        .catch((err) => {
+          console.error(err);
+          alert("Internet issue or permission error!");
+        });
+    }
+
+    // Delete user
+    function deleteUser(key) {
+      if (!confirm("Delete kar de?")) return;
+      db.ref("dbRef/" + key).remove()
+        .catch(err => {
+          console.error(err);
+          alert("Delete failed!");
+        });
+    }
+
+    // Enter/Done key triggers add
+    document.getElementById("mobile").addEventListener("keydown", function(e) {
+      if (e.key === "Enter") addOwner();
+    });
+
+    // Helpers to escape HTML/JS
+    function escapeHtml(s) {
+      if (s === null || s === undefined) return "";
+      return String(s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+    function escapeJs(s) {
+      if (s === null || s === undefined) return "";
+      return String(s).replace(/'/g, "\\'");
+    }
+  </script>
+
+</body>
+</html>
